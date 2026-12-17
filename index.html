@@ -1,0 +1,1955 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>漢字バトル・オンライン</title>
+  <script>
+    (function() {
+      var s = document.createElement('script');
+      s.src = 'https://unpkg.com';
+      s.defer = true;
+      document.head.appendChild(s);
+    })();
+  </script>
+  <style>
+    :root {
+      --bg-card: rgba(15, 23, 42, 0.88);
+      --border-light: rgba(255, 255, 255, 0.16);
+      --gold: #f59e0b;
+      --cyan: #38bdf8;
+      --green: #10b981;
+      --red: #ef4444;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      color: var(--text-main);
+      background: linear-gradient(135deg, #090d16 0%, #1e1b4b 50%, #2e1065 100%);
+      background-size: 300% 300%;
+      animation: bgFlow 16s ease infinite;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    @keyframes bgFlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      15% { transform: translate(-10px, 6px); }
+      30% { transform: translate(10px, -6px); }
+      45% { transform: translate(-8px, -4px); }
+      60% { transform: translate(8px, 4px); }
+      75% { transform: translate(-4px, 2px); }
+    }
+
+    body.shake {
+      animation: screenShake 0.42s cubic-bezier(.36,.07,.19,.97) both, bgFlow 16s ease infinite;
+    }
+
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(239, 68, 68, 0.15) 35%, rgba(220, 38, 38, 0.82) 100%);
+      opacity: 0;
+      transition: opacity 0.12s ease-out;
+    }
+
+    #damage-flash.active {
+      opacity: 1;
+      transition: none;
+    }
+
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 850;
+      pointer-events: none;
+    }
+
+    .screen {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: clamp(14px, 3vw, 28px);
+      min-height: 100dvh;
+      display: none;
+      flex-direction: column;
+    }
+
+    .screen.active { display: flex; }
+
+    #start-screen {
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      gap: 28px;
+    }
+
+    .title-badge {
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: bold;
+      letter-spacing: 0.08em;
+    }
+
+    .main-title {
+      font-size: clamp(2.2rem, 6vw, 3.6rem);
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      background: linear-gradient(90deg, #fde047, #38bdf8, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 4px 24px rgba(56, 189, 248, 0.25);
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      width: 100%;
+      max-width: 760px;
+    }
+
+    .mode-card {
+      background: var(--bg-card);
+      border: 2px solid var(--border-light);
+      border-radius: 18px;
+      padding: 22px 18px;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mode-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--cyan);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .mode-card h3 { font-size: 1.25rem; color: #fff; }
+    .mode-card p { font-size: 0.9rem; color: var(--text-sub); line-height: 1.5; }
+    #battle-screen {
+      gap: 16px;
+      justify-content: space-between;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg-card);
+      padding: 10px 18px;
+      border-radius: 14px;
+      border: 1px solid var(--border-light);
+    }
+
+    .stage-pill { font-size: 1.05rem; font-weight: bold; color: #fde047; }
+
+    .arena-panel {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: clamp(12px, 3vw, 28px);
+      background: var(--bg-card);
+      padding: clamp(16px, 2.5vw, 24px);
+      border-radius: 18px;
+      border: 1px solid var(--border-light);
+    }
+
+    .status-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .fighter-title { font-size: clamp(1rem, 2.2vw, 1.3rem); font-weight: bold; }
+
+    .hp-track {
+      width: 100%;
+      height: 20px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 2px solid #475569;
+    }
+
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #22c55e, #4ade80);
+      transition: width 0.3s ease;
+    }
+
+    .hp-fill.low { background: linear-gradient(90deg, #dc2626, #f87171); }
+
+    .metrics-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: clamp(0.88rem, 1.8vw, 1.05rem);
+      font-weight: bold;
+    }
+
+    .buff-tag {
+      background: rgba(245, 158, 11, 0.22);
+      border: 1px solid var(--gold);
+      color: #fde047;
+      padding: 3px 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+
+    @keyframes enemyIdle {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+
+    #enemy-canvas {
+      width: 112px;
+      height: 112px;
+      image-rendering: pixelated;
+      background: radial-gradient(circle at 50% 60%, rgba(56, 189, 248, 0.22), rgba(15, 23, 42, 0.92));
+      border-radius: 16px;
+      border: 2px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.2);
+      animation: enemyIdle 2.4s ease-in-out infinite;
+    }
+    .hand-panel {
+      background: var(--bg-card);
+      padding: 16px;
+      border-radius: 18px;
+      border: 1px solid var(--border-light);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .spell-preview-box {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-height: 54px;
+      justify-content: center;
+    }
+
+    .spell-name-line { font-size: 1rem; font-weight: bold; color: #fde047; }
+    .spell-detail-line { font-size: 0.85rem; color: #38bdf8; }
+
+    .hand-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+    }
+
+    .kanji-card {
+      background: #1e293b;
+      border: 2px solid #475569;
+      border-radius: 14px;
+      padding: 10px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+      position: relative;
+    }
+
+    .kanji-card.selected {
+      border-color: var(--gold);
+      background: #451a03;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.45);
+      transform: translateY(-3px);
+    }
+
+    .order-badge {
+      position: absolute;
+      top: 6px;
+      left: 8px;
+      background: var(--gold);
+      color: #000;
+      font-size: 0.75rem;
+      font-weight: 900;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .elem-badge {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(56, 189, 248, 0.6);
+      color: #7dd3fc;
+      font-size: 0.72rem;
+      font-weight: bold;
+      padding: 1px 6px;
+      border-radius: 6px;
+    }
+
+    .kanji-char {
+      font-size: clamp(2rem, 4.5vw, 2.7rem);
+      font-weight: 900;
+      line-height: 1;
+      margin-top: 8px;
+    }
+
+    .kanji-desc {
+      font-size: 0.8rem;
+      color: #f1f5f9;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 5px;
+      border-radius: 8px;
+      width: 100%;
+      text-align: center;
+      line-height: 1.3;
+      min-height: 2.9em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .action-bar {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 12px 22px;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    button.btn-sub { background: #334155; }
+    button.btn-gold { background: #d97706; }
+    button.btn-green { background: #059669; }
+
+    /* ドラクエ風メッセージウィンドウ */
+    #battle-log {
+      background: #000000;
+      color: #ffffff;
+      border: 4px solid #ffffff;
+      box-shadow: 0 0 0 4px #000000, 0 8px 24px rgba(0, 0, 0, 0.65);
+      border-radius: 10px;
+      padding: 14px 18px;
+      height: 140px;
+      overflow-y: auto;
+      font-family: "MS Gothic", "Hiragino Kaku Gothic ProN", monospace;
+      font-size: 1rem;
+      line-height: 1.75;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+    }
+
+    .dq-msg-line {
+      margin-bottom: 4px;
+    }
+    .dq-msg-line.latest {
+      color: #fef08a;
+    }
+    #cutin-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(0, 0, 0, 0.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    #cutin-overlay.active { display: flex; }
+
+    #cutin-image {
+      max-width: 88vw;
+      max-height: 62vh;
+      border: 4px solid var(--red);
+      border-radius: 16px;
+    }
+
+    #cutin-text {
+      margin-top: 16px;
+      font-size: clamp(1.8rem, 5vw, 3rem);
+      font-weight: 900;
+      color: #fde047;
+      text-shadow: 0 0 16px var(--red);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.active { display: flex; }
+
+    .modal-box {
+      background: #1e293b;
+      border: 1px solid var(--border-light);
+      border-radius: 18px;
+      padding: 22px;
+      width: 100%;
+      max-width: 500px;
+      max-height: 85dvh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 1rem;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .ranking-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    .ranking-table th, .ranking-table td {
+      padding: 10px 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <canvas id="fx-canvas"></canvas>
+  <div id="damage-flash"></div>
+
+  <!-- スタート画面 -->
+  <section id="start-screen" class="screen active">
+    <span class="title-badge">LOCAL AI SPELL ENGINE • 100 KANJI</span>
+    <h1 class="main-title">⚔️ 漢字バトル・オンライン</h1>
+    <p style="color: var(--text-sub); max-width: 560px; line-height: 1.6;">
+      全100種類の漢字の「並び順」「属性揃い」「熟語」を自動解析！<br>同じ属性を揃えてダメージバフを発動させよう。
+    </p>
+    <div class="mode-grid">
+      <div class="mode-card" onclick="startGame('solo')">
+        <h3>🗡️ ソロモード</h3>
+        <p>ステージごとに現れる強敵を倒しながら進む基本モード。</p>
+      </div>
+      <div class="mode-card" onclick="startGame('challenge')">
+        <h3>🔥 チャレンジモード</h3>
+        <p>無敵のサンドバックを相手に5ターンで与えた合計ダメージを競うスコアタ！</p>
+      </div>
+      <div class="mode-card" onclick="openModal('multi-modal')">
+        <h3>🌐 オンラインマルチ対戦</h3>
+        <p>6桁の合言葉で友達と対戦！（HP3500・バフ上限160%の調整バランス）</p>
+      </div>
+      <div class="mode-card" onclick="openRankingModal()">
+        <h3>🏆 オンラインランキング</h3>
+        <p>全国のプレイヤーが記録したチャレンジモードの自己ベストを確認。</p>
+      </div>
+    </div>
+  </section>
+  <!-- バトル画面 -->
+  <section id="battle-screen" class="screen">
+    <div class="top-bar">
+      <button class="btn-sub" style="padding: 8px 14px; font-size: 0.9rem;" onclick="returnToTitle()">🏠 タイトルへ戻る</button>
+      <span class="stage-pill" id="stage-label">STAGE 1</span>
+      <button class="btn-gold" style="padding: 8px 14px; font-size: 0.9rem;" onclick="openRankingModal()">🏆 順位</button>
+    </div>
+
+    <div class="arena-panel">
+      <div class="status-col">
+        <div class="fighter-title" id="player-name-label">あなた</div>
+        <div class="hp-track"><div class="hp-fill" id="player-hp-bar"></div></div>
+        <div class="metrics-row">
+          <span id="player-hp-text">HP: 500 / 500</span>
+          <span class="buff-tag" id="player-buff-text">バフ: 100%</span>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px;">
+        <canvas id="enemy-canvas" width="64" height="64"></canvas>
+        <span id="enemy-rank-badge" style="font-size: 0.72rem; color: #7dd3fc; font-weight: bold;">KING SLIME</span>
+      </div>
+
+      <div class="status-col" style="text-align: right;">
+        <div class="fighter-title" id="enemy-name-label">スライム王</div>
+        <div class="hp-track"><div class="hp-fill" id="enemy-hp-bar"></div></div>
+        <div class="metrics-row">
+          <span class="buff-tag" id="enemy-buff-text">バフ: 100%</span>
+          <span id="enemy-hp-text">HP: 400 / 400</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hand-panel">
+      <div class="spell-preview-box">
+        <div class="spell-name-line" id="spell-title-preview">🔮 漢字を順番に選択（最大4枚）すると呪文を自動解析します</div>
+        <div class="spell-detail-line" id="spell-bonus-preview">同じ属性を揃えるとダメージバフ発動！</div>
+      </div>
+      <div class="hand-grid" id="hand-container"></div>
+      <div class="action-bar">
+        <button id="cast-btn" onclick="executeTurn()">⚡ 呪文を詠唱・発動</button>
+        <button class="btn-sub" id="redraw-btn" onclick="redrawHand()">🔄 手札入れ替え</button>
+      </div>
+    </div>
+
+    <div id="battle-log" title="タップで文字送りをスキップ"></div>
+  </section>
+
+  <!-- 「松田」揃いカットイン -->
+  <div id="cutin-overlay" onclick="closeCutin()">
+    <img id="cutin-image" src="./matsuda.png" alt="松田カットイン" onerror="this.style.display='none'">
+    <div id="cutin-text">「松田」が揃った！</div>
+    <p style="margin-top: 10px; color: #fca5a5;">画面タップで閉じる</p>
+  </div>
+
+  <!-- マルチプレイモーダル（6桁パスワードマッチング） -->
+  <div class="modal-backdrop" id="multi-modal">
+    <div class="modal-box">
+      <h2>🌐 オンラインマルチ対戦</h2>
+      <p style="font-size: 0.82rem; color: #fde047;">※対戦ルール：初期HP 3500 / バフ上限 160% / 手札入れ替えは1ターン消費</p>
+      <p id="peer-status-msg" style="font-size: 0.9rem; color: var(--cyan); line-height: 1.5;">「へやをつくる」か「6桁の合言葉」を入力してください</p>
+
+      <!-- 部屋を作る人（ホスト） -->
+      <div style="background: rgba(15, 23, 42, 0.75); padding: 14px; border-radius: 12px; border: 1px solid #334155;">
+        <div style="font-size: 0.85rem; color: var(--text-sub); margin-bottom: 8px;">▼ へやをつくる人（先攻ホスト）</div>
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <button class="btn-gold" id="create-room-btn" onclick="createRoomWithCode()">へやをつくる</button>
+          <span id="room-code-display" style="font-size: 1.5rem; font-weight: 900; letter-spacing: 0.15em; color: #fde047;">------</span>
+        </div>
+      </div>
+
+      <!-- 部屋に入る人（ゲスト） -->
+      <div style="background: rgba(15, 23, 42, 0.75); padding: 14px; border-radius: 12px; border: 1px solid #334155;">
+        <div style="font-size: 0.85rem; color: var(--text-sub); margin-bottom: 8px;">▼ へやにはいる人（後攻ゲスト）</div>
+        <div style="display: flex; gap: 8px;">
+          <input type="text" id="target-peer-id" maxlength="6" inputmode="numeric" placeholder="6桁の数字を入力">
+          <button class="btn-green" id="connect-peer-btn" onclick="connectToPeer()">はいる</button>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button class="btn-sub" onclick="closeModal('multi-modal')">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ランキングモーダル -->
+  <div class="modal-backdrop" id="ranking-modal">
+    <div class="modal-box">
+      <h2>🏆 チャレンジモード ランキング（5ターン総ダメージ）</h2>
+      <p style="font-size: 0.8rem; color: var(--text-sub);">※同じプレイヤー名は自己ベスト記録のみが残ります</p>
+      <div style="display: flex; gap: 8px;">
+        <input type="text" id="player-rank-name" maxlength="12" placeholder="名前（12文字以内）">
+        <button class="btn-gold" id="submit-rank-btn" onclick="submitOnlineScore()">送信</button>
+      </div>
+      <div id="ranking-status" style="font-size: 0.85rem; color: var(--cyan);"></div>
+      <table class="ranking-table">
+        <thead>
+          <tr><th>順位</th><th>名前</th><th>記録ターン</th><th>自己ベスト</th></tr>
+        </thead>
+        <tbody id="ranking-tbody"><tr><td colspan="4">読み込み中...</td></tr></tbody>
+      </table>
+      <button class="btn-sub" onclick="closeModal('ranking-modal')">閉じる</button>
+    </div>
+  </div>
+
+  <script>
+    const ONLINE_RANKING_ENDPOINT = ["https://", "kanzikanzi-default-rtdb", "about:sanitized", "ranking.json"].join("");
+    const COMBO_PROBABILITY = 0.03;
+    const HAND_SIZE = 10;
+    const ROOM_PREFIX = 'kanji-battle-room-';
+
+    function getMaxBuff() {
+      return state.mode === 'multi' ? 1.6 : 3.0;
+    }
+
+    function sanitizeText(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])).slice(0, 20);
+    }
+
+    function triggerDamageReaction() {
+      const flash = document.getElementById('damage-flash');
+      document.body.classList.remove('shake');
+      flash.classList.remove('active');
+      void document.body.offsetWidth;
+      document.body.classList.add('shake');
+      flash.classList.add('active');
+      setTimeout(() => {
+        flash.classList.remove('active');
+      }, 130);
+      setTimeout(() => {
+        document.body.classList.remove('shake');
+      }, 450);
+    }
+
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    let fxItems = [];
+    let fxBolts = [];
+    let fxSlashes = [];
+    let fxRings = [];
+
+    function resizeFxCanvas() {
+      fxCanvas.width = window.innerWidth;
+      fxCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeFxCanvas);
+    resizeFxCanvas();
+
+    function getEffectOrigin() {
+      const enemyEl = document.getElementById('enemy-canvas');
+      if (enemyEl && enemyEl.offsetParent !== null) {
+        const rect = enemyEl.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }
+      return { x: window.innerWidth / 2, y: window.innerHeight * 0.28 };
+    }
+
+    function playElementEffect(elem) {
+      const { x: cx, y: cy } = getEffectOrigin();
+      const palettes = {
+        '火': ['#ef4444', '#f97316', '#facc15'],
+        '氷': ['#38bdf8', '#bae6fd', '#ffffff'],
+        '雷': ['#fde047', '#facc15', '#ffffff'],
+        '風': ['#34d399', '#6ee7b7', '#a7f3d0'],
+        '刃': ['#f8fafc', '#94a3b8', '#38bdf8'],
+        '衝': ['#fb923c', '#f59e0b', '#fef08a'],
+        '地': ['#d97706', '#92400e', '#fcd34d'],
+        '水': ['#0ea5e9', '#38bdf8', '#e0f2fe'],
+        '木': ['#22c55e', '#86efac', '#fde047'],
+        '聖': ['#fef08a', '#fde047', '#ffffff'],
+        '光': ['#ffffff', '#fef9c3', '#7dd3fc'],
+        '闇': ['#7e22ce', '#a855f7', '#1e1b4b'],
+        '竜': ['#dc2626', '#9333ea', '#f59e0b'],
+        '神': ['#fde047', '#38bdf8', '#ffffff'],
+        '覇': ['#f59e0b', '#dc2626', '#fef08a'],
+        '獣': ['#f97316', '#ef4444', '#fed7aa'],
+        '闘': ['#ef4444', '#fb7185', '#fde047'],
+        '鉄': ['#cbd5e1', '#64748b', '#f8fafc'],
+        '星': ['#c084fc', '#38bdf8', '#fef08a'],
+        '創': ['#38bdf8', '#f472b6', '#fde047']
+      };
+      const colors = palettes[elem] || ['#38bdf8', '#fde047', '#ffffff'];
+
+      fxRings.push({
+        x: cx, y: cy,
+        r: 12,
+        maxR: 155,
+        color: colors[0],
+        alpha: 0.95,
+        lineWidth: 6
+      });
+
+  <!-- ランキングモーダル -->
+  <div class="modal-backdrop" id="ranking-modal">
+    <div class="modal-box">
+      <h2>🏆 チャレンジモード ランキング（5ターン総ダメージ）</h2>
+      <p style="font-size: 0.8rem; color: var(--text-sub);">※同じプレイヤー名は自己ベスト記録のみが残ります</p>
+      <div style="display: flex; gap: 8px;">
+        <input type="text" id="player-rank-name" maxlength="12" placeholder="名前（12文字以内）">
+        <button class="btn-gold" id="submit-rank-btn" onclick="submitOnlineScore()">送信</button>
+      </div>
+      <div id="ranking-status" style="font-size: 0.85rem; color: var(--cyan);"></div>
+      <table class="ranking-table">
+        <thead>
+          <tr><th>順位</th><th>名前</th><th>記録ターン</th><th>自己ベスト</th></tr>
+        </thead>
+        <tbody id="ranking-tbody"><tr><td colspan="4">読み込み中...</td></tr></tbody>
+      </table>
+      <button class="btn-sub" onclick="closeModal('ranking-modal')">閉じる</button>
+    </div>
+  </div>
+
+  <script>
+    const ONLINE_RANKING_ENDPOINT = ["https://", "kanzikanzi-default-rtdb", "about:sanitized", "ranking.json"].join("");
+    const COMBO_PROBABILITY = 0.03;
+    const HAND_SIZE = 10;
+    const ROOM_PREFIX = 'kanji-battle-room-';
+
+    function getMaxBuff() {
+      return state.mode === 'multi' ? 1.6 : 3.0;
+    }
+
+    function sanitizeText(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])).slice(0, 20);
+    }
+
+    function triggerDamageReaction() {
+      const flash = document.getElementById('damage-flash');
+      document.body.classList.remove('shake');
+      flash.classList.remove('active');
+      void document.body.offsetWidth;
+      document.body.classList.add('shake');
+      flash.classList.add('active');
+      setTimeout(() => {
+        flash.classList.remove('active');
+      }, 130);
+      setTimeout(() => {
+        document.body.classList.remove('shake');
+      }, 450);
+    }
+
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    let fxItems = [];
+    let fxBolts = [];
+    let fxSlashes = [];
+    let fxRings = [];
+
+    function resizeFxCanvas() {
+      fxCanvas.width = window.innerWidth;
+      fxCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeFxCanvas);
+    resizeFxCanvas();
+
+    function getEffectOrigin() {
+      const enemyEl = document.getElementById('enemy-canvas');
+      if (enemyEl && enemyEl.offsetParent !== null) {
+        const rect = enemyEl.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }
+      return { x: window.innerWidth / 2, y: window.innerHeight * 0.28 };
+    }
+
+    function playElementEffect(elem) {
+      const { x: cx, y: cy } = getEffectOrigin();
+      const palettes = {
+        '火': ['#ef4444', '#f97316', '#facc15'],
+        '氷': ['#38bdf8', '#bae6fd', '#ffffff'],
+        '雷': ['#fde047', '#facc15', '#ffffff'],
+        '風': ['#34d399', '#6ee7b7', '#a7f3d0'],
+        '刃': ['#f8fafc', '#94a3b8', '#38bdf8'],
+        '衝': ['#fb923c', '#f59e0b', '#fef08a'],
+        '地': ['#d97706', '#92400e', '#fcd34d'],
+        '水': ['#0ea5e9', '#38bdf8', '#e0f2fe'],
+        '木': ['#22c55e', '#86efac', '#fde047'],
+        '聖': ['#fef08a', '#fde047', '#ffffff'],
+        '光': ['#ffffff', '#fef9c3', '#7dd3fc'],
+        '闇': ['#7e22ce', '#a855f7', '#1e1b4b'],
+        '竜': ['#dc2626', '#9333ea', '#f59e0b'],
+        '神': ['#fde047', '#38bdf8', '#ffffff'],
+        '覇': ['#f59e0b', '#dc2626', '#fef08a'],
+        '獣': ['#f97316', '#ef4444', '#fed7aa'],
+        '闘': ['#ef4444', '#fb7185', '#fde047'],
+        '鉄': ['#cbd5e1', '#64748b', '#f8fafc'],
+        '星': ['#c084fc', '#38bdf8', '#fef08a'],
+        '創': ['#38bdf8', '#f472b6', '#fde047']
+      };
+      const colors = palettes[elem] || ['#38bdf8', '#fde047', '#ffffff'];
+
+      fxRings.push({
+        x: cx, y: cy,
+        r: 12,
+        maxR: 155,
+        color: colors[0],
+        alpha: 0.95,
+        lineWidth: 6
+      });
+
+    const KANJI_DATA = [
+      // --- 既存・特殊コンボ対象（15種） ---
+      { char: '炎', type: 'attack', elem: '火', val: 65, desc: '敵に65ダメージ' },
+      { char: '氷', type: 'attack', elem: '氷', val: 60, desc: '敵に60ダメージ' },
+      { char: '雷', type: 'attack', elem: '雷', val: 75, desc: '敵に75ダメージ' },
+      { char: '癒', type: 'heal',   elem: '聖', val: 80, desc: 'HPを80回復' },
+      { char: '力', type: 'buff',   elem: '闘', val: 0.35, desc: 'バフ+35%' },
+      { char: '盾', type: 'heal',   elem: '鉄', val: 60, desc: 'HPを60回復' },
+      { char: '野', type: 'attack', elem: '獣', val: 45, desc: '45ダメ (野獣先輩)' },
+      { char: '獣', type: 'attack', elem: '獣', val: 50, desc: '50ダメ (野獣先輩)' },
+      { char: '先', type: 'buff',   elem: '獣', val: 0.25, desc: 'バフ+25% (野獣先輩)' },
+      { char: '輩', type: 'attack', elem: '獣', val: 45, desc: '45ダメ (野獣先輩)' },
+      { char: '大', type: 'buff',   elem: '覇', val: 0.30, desc: 'バフ+30% (大坪)' },
+      { char: '坪', type: 'attack', elem: '地', val: 50, desc: '50ダメ (大坪)' },
+      { char: '原', type: 'hara',   elem: '創', val: 150, desc: '150ダメ＆150回復！' },
+      { char: '松', type: 'attack', elem: '木', val: 40, desc: '40ダメ (松田注意)' },
+      { char: '田', type: 'heal',   elem: '地', val: 40, desc: '40回復 (松田注意)' },
+
+      // --- 攻撃系漢字前半（20種） ---
+      { char: '斬', type: 'attack', elem: '刃', val: 70, desc: '敵に70ダメージ' },
+      { char: '撃', type: 'attack', elem: '衝', val: 68, desc: '敵に68ダメージ' },
+      { char: '爆', type: 'attack', elem: '火', val: 85, desc: '敵に85ダメージ' },
+      { char: '竜', type: 'attack', elem: '竜', val: 95, desc: '敵に95ダメージ' },
+      { char: '神', type: 'attack', elem: '神', val: 110, desc: '敵に110ダメージ' },
+      { char: '覇', type: 'attack', elem: '覇', val: 100, desc: '敵に100ダメージ' },
+      { char: '滅', type: 'attack', elem: '闇', val: 105, desc: '敵に105ダメージ' },
+      { char: '閃', type: 'attack', elem: '光', val: 72, desc: '敵に72ダメージ' },
+      { char: '烈', type: 'attack', elem: '火', val: 78, desc: '敵に78ダメージ' },
+      { char: '剛', type: 'attack', elem: '衝', val: 80, desc: '敵に80ダメージ' },
+      { char: '破', type: 'attack', elem: '衝', val: 74, desc: '敵に74ダメージ' },
+      { char: '砕', type: 'attack', elem: '地', val: 76, desc: '敵に76ダメージ' },
+      { char: '貫', type: 'attack', elem: '刃', val: 66, desc: '敵に66ダメージ' },
+      { char: '嵐', type: 'attack', elem: '風', val: 82, desc: '敵に82ダメージ' },
+      { char: '震', type: 'attack', elem: '地', val: 84, desc: '敵に84ダメージ' },
+      { char: '隕', type: 'attack', elem: '星', val: 92, desc: '敵に92ダメージ' },
+      { char: '獄', type: 'attack', elem: '闇', val: 98, desc: '敵に98ダメージ' },
+      { char: '鬼', type: 'attack', elem: '闇', val: 88, desc: '敵に88ダメージ' },
+      { char: '魔', type: 'attack', elem: '闇', val: 86, desc: '敵に86ダメージ' },
+      { char: '剣', type: 'attack', elem: '刃', val: 64, desc: '敵に64ダメージ' },
+
+      // --- 攻撃系漢字後半（20種） ---
+      { char: '槍', type: 'attack', elem: '刃', val: 62, desc: '敵に62ダメージ' },
+      { char: '弓', type: 'attack', elem: '風', val: 55, desc: '敵に55ダメージ' },
+      { char: '矢', type: 'attack', elem: '風', val: 50, desc: '敵に50ダメージ' },
+      { char: '刃', type: 'attack', elem: '刃', val: 67, desc: '敵に67ダメージ' },
+      { char: '牙', type: 'attack', elem: '獣', val: 63, desc: '敵に63ダメージ' },
+      { char: '爪', type: 'attack', elem: '獣', val: 58, desc: '敵に58ダメージ' },
+      { char: '拳', type: 'attack', elem: '闘', val: 69, desc: '敵に69ダメージ' },
+      { char: '蹴', type: 'attack', elem: '闘', val: 61, desc: '敵に61ダメージ' },
+      { char: '突', type: 'attack', elem: '衝', val: 59, desc: '敵に59ダメージ' },
+      { char: '衝', type: 'attack', elem: '衝', val: 71, desc: '敵に71ダメージ' },
+      { char: '轟', type: 'attack', elem: '雷', val: 89, desc: '敵に89ダメージ' },
+      { char: '咆', type: 'attack', elem: '獣', val: 73, desc: '敵に73ダメージ' },
+      { char: '哮', type: 'attack', elem: '竜', val: 77, desc: '敵に77ダメージ' },
+      { char: '疾', type: 'attack', elem: '風', val: 56, desc: '敵に56ダメージ' },
+      { char: '迅', type: 'attack', elem: '雷', val: 57, desc: '敵に57ダメージ' },
+      { char: '灼', type: 'attack', elem: '火', val: 81, desc: '敵に81ダメージ' },
+      { char: '凍', type: 'attack', elem: '氷', val: 65, desc: '敵に65ダメージ' },
+      { char: '闇', type: 'attack', elem: '闇', val: 83, desc: '敵に83ダメージ' },
+      { char: '影', type: 'attack', elem: '闇', val: 54, desc: '敵に54ダメージ' },
+      { char: '毒', type: 'attack', elem: '闇', val: 52, desc: '敵に52ダメージ' },
+
+      // --- 回復系漢字（20種） ---
+      { char: '命', type: 'heal', elem: '聖', val: 100, desc: 'HPを100回復' },
+      { char: '光', type: 'heal', elem: '光', val: 85, desc: 'HPを85回復' },
+      { char: '聖', type: 'heal', elem: '聖', val: 110, desc: 'HPを110回復' },
+      { char: '泉', type: 'heal', elem: '水', val: 90, desc: 'HPを90回復' },
+      { char: '恵', type: 'heal', elem: '木', val: 75, desc: 'HPを75回復' },
+      { char: '慈', type: 'heal', elem: '聖', val: 95, desc: 'HPを95回復' },
+      { char: '祈', type: 'heal', elem: '聖', val: 70, desc: 'HPを70回復' },
+      { char: '桜', type: 'heal', elem: '木', val: 65, desc: 'HPを65回復' },
+      { char: '緑', type: 'heal', elem: '木', val: 60, desc: 'HPを60回復' },
+      { char: '水', type: 'heal', elem: '水', val: 55, desc: 'HPを55回復' },
+      { char: '月', type: 'heal', elem: '星', val: 72, desc: 'HPを72回復' },
+      { char: '星', type: 'heal', elem: '星', val: 68, desc: 'HPを68回復' },
+      { char: '風', type: 'heal', elem: '風', val: 58, desc: 'HPを58回復' },
+      { char: '虹', type: 'heal', elem: '光', val: 105, desc: 'HPを105回復' },
+      { char: '和', type: 'heal', elem: '聖', val: 62, desc: 'HPを62回復' },
+      { char: '安', type: 'heal', elem: '聖', val: 50, desc: 'HPを50回復' },
+      { char: '穏', type: 'heal', elem: '水', val: 64, desc: 'HPを64回復' },
+      { char: '愛', type: 'heal', elem: '聖', val: 120, desc: 'HPを120回復' },
+      { char: '守', type: 'heal', elem: '鉄', val: 78, desc: 'HPを78回復' },
+      { char: '護', type: 'heal', elem: '鉄', val: 88, desc: 'HPを88回復' },
+
+      // --- バフ系漢字（18種） ---
+      { char: '気', type: 'buff', elem: '闘', val: 0.30, desc: 'バフ+30%' },
+      { char: '魂', type: 'buff', elem: '神', val: 0.45, desc: 'バフ+45%' },
+      { char: '舞', type: 'buff', elem: '風', val: 0.25, desc: 'バフ+25%' },
+      { char: '鼓', type: 'buff', elem: '雷', val: 0.28, desc: 'バフ+28%' },
+      { char: '勇', type: 'buff', elem: '闘', val: 0.32, desc: 'バフ+32%' },
+      { char: '誇', type: 'buff', elem: '覇', val: 0.36, desc: 'バフ+36%' },
+      { char: '誓', type: 'buff', elem: '聖', val: 0.40, desc: 'バフ+40%' },
+      { char: '志', type: 'buff', elem: '闘', val: 0.22, desc: 'バフ+22%' },
+      { char: '鍛', type: 'buff', elem: '鉄', val: 0.38, desc: 'バフ+38%' },
+      { char: '極', type: 'buff', elem: '神', val: 0.55, desc: 'バフ+55%' },
+      { char: '昇', type: 'buff', elem: '竜', val: 0.34, desc: 'バフ+34%' },
+      { char: '進', type: 'buff', elem: '闘', val: 0.24, desc: 'バフ+24%' },
+      { char: '躍', type: 'buff', elem: '風', val: 0.26, desc: 'バフ+26%' },
+      { char: '覚', type: 'buff', elem: '神', val: 0.48, desc: 'バフ+48%' },
+      { char: '醒', type: 'buff', elem: '神', val: 0.50, desc: 'バフ+50%' },
+      { char: '闘', type: 'buff', elem: '闘', val: 0.42, desc: 'バフ+42%' },
+      { char: '燃', type: 'buff', elem: '火', val: 0.33, desc: 'バフ+33%' },
+      { char: '猛', type: 'buff', elem: '獣', val: 0.37, desc: 'バフ+37%' },
+
+      // --- 特殊複合（攻撃＋回復：7種） ---
+      { char: '天', type: 'hara', elem: '神', val: 120, desc: '120ダメ＆120回復！' },
+      { char: '王', type: 'hara', elem: '覇', val: 110, desc: '110ダメ＆110回復！' },
+      { char: '皇', type: 'hara', elem: '覇', val: 130, desc: '130ダメ＆130回復！' },
+      { char: '創', type: 'hara', elem: '創', val: 100, desc: '100ダメ＆100回復！' },
+      { char: '輝', type: 'hara', elem: '光', val: 90,  desc: '90ダメ＆90回復！' },
+      { char: '奇', type: 'hara', elem: '創', val: 95,  desc: '95ダメ＆95回復！' },
+      { char: '跡', type: 'hara', elem: '創', val: 140, desc: '140ダメ＆140回復！' }
+    ];
+
+    const SPECIAL_COMBOS = [
+      { name: '野獣先輩', chars: ['野', '獣', '先', '輩'], preview: '【3%】揃うと敵に600ダメージ！' },
+      { name: '大坪', chars: ['大', '坪'], preview: '【3%】揃うと150ダメ＋自己バフ150%！' },
+      { name: '松田', chars: ['松', '田'], preview: '【3%】揃うとカットイン＆自分HPが1に！' }
+    ];
+
+    const IDIOM_RULES = [
+      { word: '疾風迅雷', mult: 2.2, title: '神速の疾風迅雷' },
+      { word: '神竜爆炎', mult: 2.3, title: '終末の神竜爆炎' },
+      { word: '神竜', mult: 1.5, title: '神竜の咆哮' },
+      { word: '爆炎', mult: 1.45, title: '紅蓮の爆炎' },
+      { word: '閃光', mult: 1.4, title: '一閃の輝き' },
+      { word: '雷鳴', mult: 1.4, title: '轟く雷鳴' },
+      { word: '轟雷', mult: 1.45, title: '天衝く轟雷' },
+      { word: '極光', mult: 1.45, title: 'オーロラの極光' },
+      { word: '覚醒', mult: 1.5, title: '真なる覚醒' },
+      { word: '猛烈', mult: 1.35, title: '猛烈な一撃' },
+      { word: '疾風', mult: 1.35, title: '切り裂く疾風' },
+      { word: '守護', mult: 1.4, title: '絶対守護結界' },
+      { word: '奇跡', mult: 1.6, title: '創世の奇跡' },
+      { word: '神滅', mult: 1.55, title: '神をも滅ぼす刃' },
+      { word: '竜牙', mult: 1.4, title: '竜の顎門' },
+      { word: '鬼神', mult: 1.5, title: '鬼神の如き猛攻' },
+      { word: '魔王', mult: 1.5, title: '魔王の覇気' },
+      { word: '皇帝', mult: 1.45, title: '皇帝の勅命' },
+      { word: '聖泉', mult: 1.4, title: '癒やしの聖泉' },
+      { word: '愛命', mult: 1.45, title: '生命の賛歌' },
+      { word: '剣刃', mult: 1.3, title: '鋭利なる剣閃' },
+      { word: '弓矢', mult: 1.35, title: '必中の矢' },
+      { word: '闘気', mult: 1.4, title: '燃え上がる闘気' },
+      { word: '勇猛', mult: 1.4, title: '勇猛なる突撃' },
+      { word: '昇竜', mult: 1.5, title: '天昇る竜の如く' }
+    ];
+
+    function evaluateSpellByLocalAI(cards) {
+      if (!cards || cards.length === 0) return null;
+
+      const joined = cards.map(c => c.char).join('');
+      const elems = cards.map(c => c.elem);
+      const types = cards.map(c => c.type);
+
+      let multiplier = 1.0;
+      let extraSelfBuff = 0;
+      const reasons = [];
+      let spellSubtitle = '';
+
+      const elemCounts = {};
+      elems.forEach(e => { elemCounts[e] = (elemCounts[e] || 0) + 1; });
+      const maxSameElem = Math.max(...Object.values(elemCounts));
+      const dominantElem = Object.keys(elemCounts).find(k => elemCounts[k] === maxSameElem) || elems[0];
+
+      if (cards.length >= 2 && maxSameElem >= 2) {
+        let elemDmgBonus = 0;
+        if (maxSameElem === 2) {
+          elemDmgBonus = 0.25;
+        } else if (maxSameElem === 3) {
+          elemDmgBonus = 0.60;
+          extraSelfBuff += 0.15;
+        } else if (maxSameElem >= 4) {
+          elemDmgBonus = 1.20;
+          extraSelfBuff += 0.30;
+        }
+        multiplier += elemDmgBonus;
+        const buffNote = extraSelfBuff > 0 ? `＋自己バフ+${Math.round(extraSelfBuff * 100)}%` : '';
+        reasons.push(`【${dominantElem}属性${maxSameElem}枚揃い】ダメ+${Math.round(elemDmgBonus * 100)}%${buffNote}`);
+        spellSubtitle = `${dominantElem}属性共鳴・${maxSameElem}連極限陣`;
+      }
+
+      for (const rule of IDIOM_RULES) {
+        if (joined.includes(rule.word)) {
+          multiplier += (rule.mult - 1.0);
+          reasons.push(`熟語成立「${rule.word}」(+${Math.round((rule.mult - 1) * 100)}%)`);
+          spellSubtitle = rule.title;
+        }
+      }
+
+      const hasElem = (e) => elems.includes(e);
+      if (hasElem('火') && hasElem('風')) {
+        multiplier += 0.30;
+        reasons.push('火×風「暴風炎上」(+30%)');
+        if (!spellSubtitle) spellSubtitle = '紅蓮の暴風呪文';
+      }
+      if (hasElem('氷') && hasElem('雷')) {
+        multiplier += 0.30;
+        reasons.push('氷×雷「超電導凍結」(+30%)');
+        if (!spellSubtitle) spellSubtitle = '絶対零度の雷撃';
+      }
+      if (hasElem('光') && hasElem('闇')) {
+        multiplier += 0.35;
+        reasons.push('光×闇「混沌の狭間」(+35%)');
+        if (!spellSubtitle) spellSubtitle = 'カオス・エクリプス';
+      }
+      if (hasElem('神') && hasElem('竜')) {
+        multiplier += 0.40;
+        reasons.push('神×竜「古の覇王」(+40%)');
+        if (!spellSubtitle) spellSubtitle = '神竜降臨の儀';
+      }
+
+      if (cards.length >= 3 && new Set(types).size === 1) {
+        multiplier += 0.25;
+        const roleName = types[0] === 'attack' ? '純粋破壊詠唱' : (types[0] === 'heal' ? '聖域完全展開' : '極限強化陣');
+        reasons.push(`${roleName}(+25%)`);
+        if (!spellSubtitle) spellSubtitle = roleName;
+      }
+
+      if (cards.length === 4) {
+        multiplier += 0.15;
+        reasons.push('四字完全詠唱(+15%)');
+      }
+
+      multiplier = Math.min(3.5, Math.round(multiplier * 100) / 100);
+
+      const prefix = cards.length === 4 ? '【四字奥義】' : (cards.length === 3 ? '【三連秘術】' : (cards.length === 2 ? '【二連呪文】' : '【単詠唱】'));
+      const defaultTitle = cards.length >= 2 ? `${joined}の術` : `単字・${joined}`;
+      const fullTitle = `${prefix}${joined} ―― ${spellSubtitle || defaultTitle}`;
+
+      return {
+        title: fullTitle,
+        multiplier,
+        extraSelfBuff,
+        dominantElem,
+        reasons: reasons.length > 0 ? reasons.join(' / ') : '通常詠唱（倍率 1.00倍）'
+      };
+    }
+
+
+    function shuffleArray(array) {
+      const arr = [...array];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function drawUniqueCard(excludeChars = []) {
+      const strictExclude = [...new Set([...excludeChars, ...state.recentChars])];
+      let candidates = KANJI_DATA.filter(k => !strictExclude.includes(k.char));
+
+      if (candidates.length === 0) {
+        candidates = KANJI_DATA.filter(k => !excludeChars.includes(k.char));
+      }
+      const pool = candidates.length > 0 ? candidates : KANJI_DATA;
+      const picked = { ...pool[Math.floor(Math.random() * pool.length)] };
+
+      state.recentChars.push(picked.char);
+      if (state.recentChars.length > 15) state.recentChars.shift();
+
+      return picked;
+    }
+
+    function applyBuffCap(v) {
+      return Math.min(Math.max(v, 0.1), getMaxBuff());
+    }
+
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function returnToTitle() {
+      if (state.conn && state.conn.open) {
+        state.conn.close();
+      }
+      state.conn = null;
+      state.isConnecting = false;
+      showScreen('start-screen');
+    }
+
+    function startGame(mode) {
+      state.mode = mode;
+      state.stage = 1;
+      state.turnCount = 1;
+      state.sandbagAtk = 50;
+      state.score = 0;
+
+      if (mode === 'multi') {
+        state.playerHP = 3500;
+        state.playerMaxHP = 3500;
+        state.enemyHP = 3500;
+        state.enemyMaxHP = 3500;
+      } else if (mode === 'challenge') {
+        state.playerHP = 1500;
+        state.playerMaxHP = 1500;
+        state.enemyHP = 99999;
+        state.enemyMaxHP = 99999;
+      } else {
+        state.playerHP = 500;
+        state.playerMaxHP = 500;
+        state.enemyHP = 400;
+        state.enemyMaxHP = 400;
+      }
+
+      state.playerBuff = 1.0;
+      state.enemyBuff = 1.0;
+      state.isPlayerTurn = true;
+      state.recentChars = [];
+
+      const redrawBtn = document.getElementById('redraw-btn');
+      if (redrawBtn) {
+        redrawBtn.textContent = mode === 'multi' ? '🔄 手札入れ替え (1ターン消費)' : '🔄 手札入れ替え';
+      }
+
+      document.getElementById('enemy-name-label').textContent = mode === 'challenge' ? '無敵のサンドバック' : 'スライム王';
+      document.getElementById('battle-log').innerHTML = '';
+      showScreen('battle-screen');
+      drawEnemy64x64(mode === 'challenge' ? 4 : 1);
+      dealInitialHand();
+      updateUI();
+      if (mode === 'challenge') {
+        logMessage('チャレンジモード かいし！ 5ターンで サンドバックに あたえた ダメージを きそおう！');
+      } else if (mode === 'solo') {
+        logMessage('ソロモード かいし！ スライム王が あらわれた！');
+      }
+    }
+
+
+    function drawEnemy64x64(stageNum) {
+      const c = document.getElementById('enemy-canvas');
+      const ctx = c.getContext('2d');
+      c.width = 64; c.height = 64;
+      ctx.clearRect(0, 0, 64, 64);
+
+      const typeIdx = (stageNum - 1) % 4;
+      const badgeEl = document.getElementById('enemy-rank-badge');
+      const badges = ['KING SLIME', 'FLAME DEMON', 'ABYSS DRAGON', 'INVINCIBLE SANDBAG'];
+      if (badgeEl) {
+        badgeEl.textContent = state.mode === 'challenge' ? 'INVINCIBLE SANDBAG' : badges[typeIdx];
+      }
+
+      const palettes = [
+        { main: '#38bdf8', dark: '#0284c7', light: '#bae6fd', accent: '#facc15', eye: '#fef08a', out: '#082f49' },
+        { main: '#ef4444', dark: '#991b1b', light: '#fca5a5', accent: '#f97316', eye: '#fde047', out: '#270707' },
+        { main: '#9333ea', dark: '#581c87', light: '#d8b4fe', accent: '#38bdf8', eye: '#4ade80', out: '#1e0536' },
+        { main: '#f59e0b', dark: '#92400e', light: '#fef08a', accent: '#38bdf8', eye: '#ffffff', out: '#291502' }
+      ];
+      const p = palettes[typeIdx];
+
+      const px = (x, y, col) => {
+        if (x < 0 || x >= 64 || y < 0 || y >= 64) return;
+        ctx.fillStyle = col;
+        ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+      };
+      const rect = (x, y, w, h, col) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, w, h);
+      };
+
+      for (let y = 55; y <= 59; y++) {
+        for (let x = 14; x < 50; x++) {
+          if (((x - 32) ** 2) / 320 + ((y - 57) ** 2) / 6 <= 1) {
+            px(x, y, 'rgba(0,0,0,0.45)');
+          }
+        }
+      }
+
+      if (typeIdx === 0) {
+        rect(24, 10, 16, 4, p.accent);
+        rect(24, 7, 2, 3, p.accent);
+        rect(31, 6, 2, 4, p.accent);
+        rect(38, 7, 2, 3, p.accent);
+        px(25, 11, '#ef4444');
+        px(32, 11, '#38bdf8');
+        px(39, 11, '#ef4444');
+
+        for (let y = 14; y < 56; y++) {
+          const normY = (y - 14) / 42;
+          const halfW = Math.sin(Math.pow(normY, 0.72) * Math.PI) * 23 + (normY > 0.65 ? (normY - 0.65) * 14 : 0);
+          for (let x = Math.floor(32 - halfW); x <= Math.ceil(32 + halfW); x++) {
+            const isEdge = x <= Math.floor(32 - halfW) + 1 || x >= Math.ceil(32 + halfW) - 1 || y === 55;
+            if (isEdge) px(x, y, p.out);
+            else if (y > 45 || x > 32 + halfW * 0.45) px(x, y, p.dark);
+            else if (x < 32 - halfW * 0.35 && y < 34) px(x, y, p.light);
+            else px(x, y, p.main);
+          }
+        }
+        rect(20, 22, 3, 5, '#ffffff');
+        rect(19, 24, 2, 2, '#ffffff');
+        rect(22, 34, 6, 6, p.out);
+        rect(36, 34, 6, 6, p.out);
+        rect(23, 35, 3, 3, p.eye);
+        rect(37, 35, 3, 3, p.eye);
+        rect(27, 44, 10, 3, p.out);
+        rect(28, 45, 8, 2, '#be123c');
+
+
+      } else if (typeIdx === 1) {
+        for (let i = 0; i < 12; i++) {
+          rect(14 - Math.floor(i * 0.4), 18 - i, 4, 2, i > 8 ? p.light : p.accent);
+          rect(46 + Math.floor(i * 0.4), 18 - i, 4, 2, i > 8 ? p.light : p.accent);
+        }
+        rect(10, 26, 9, 14, p.dark);
+        rect(45, 26, 9, 14, p.dark);
+        rect(8, 38, 6, 10, p.main);
+        rect(50, 38, 6, 10, p.main);
+
+        for (let y = 16; y < 54; y++) {
+          const w = y < 28 ? 13 : 16;
+          for (let x = 32 - w; x < 32 + w; x++) {
+            const isEdge = x === 32 - w || x === 32 + w - 1 || y === 16 || y === 53;
+            if (isEdge) px(x, y, p.out);
+            else if (y > 42 || x > 32 + w - 5) px(x, y, p.dark);
+            else px(x, y, p.main);
+          }
+        }
+        rect(28, 36, 8, 8, p.accent);
+        rect(30, 38, 4, 4, '#ffffff');
+        rect(22, 23, 6, 3, p.eye);
+        rect(36, 23, 6, 3, p.eye);
+        px(24, 24, '#000000');
+        px(38, 24, '#000000');
+        rect(24, 29, 16, 3, p.out);
+        px(25, 29, '#ffffff');
+        px(38, 29, '#ffffff');
+
+      } else if (typeIdx === 2) {
+        for (let i = 0; i < 16; i++) {
+          rect(4 + i, 14 + Math.floor(i * 0.5), 3, 18 - i, p.dark);
+          rect(57 - i, 14 + Math.floor(i * 0.5), 3, 18 - i, p.dark);
+          px(4 + i, 14 + Math.floor(i * 0.5), p.accent);
+          px(59 - i, 14 + Math.floor(i * 0.5), p.accent);
+        }
+        rect(22, 7, 3, 8, p.light);
+        rect(39, 7, 3, 8, p.light);
+        rect(21, 14, 22, 16, p.main);
+        rect(19, 30, 26, 24, p.main);
+        for (let y = 32; y < 52; y += 3) {
+          rect(25, y, 14, 2, p.light);
+        }
+        rect(23, 19, 5, 4, p.eye);
+        rect(36, 19, 5, 4, p.eye);
+        rect(25, 20, 2, 2, '#000000');
+        rect(38, 20, 2, 2, '#000000');
+        rect(24, 26, 16, 3, p.out);
+        px(26, 26, '#ffffff');
+        px(37, 26, '#ffffff');
+
+      } else {
+        for (let y = 6; y < 38; y++) {
+          for (let x = 16; x < 48; x++) {
+            const d = Math.hypot(x - 32, y - 22);
+            if (d >= 13 && d <= 15) px(x, y, p.accent);
+          }
+        }
+        rect(9, 24, 6, 18, p.light);
+        rect(10, 26, 4, 14, p.accent);
+        rect(49, 24, 6, 18, p.light);
+        rect(50, 26, 4, 14, p.accent);
+
+        for (let y = 14; y < 54; y++) {
+          const halfW = Math.max(5, Math.round(17 - (y - 14) * 0.28));
+          for (let x = 32 - halfW; x < 32 + halfW; x++) {
+            const isEdge = x === 32 - halfW || x === 32 + halfW - 1 || y === 14 || y === 53;
+            if (isEdge) px(x, y, p.out);
+            else if (x > 32 + halfW - 4) px(x, y, p.dark);
+            else px(x, y, p.main);
+          }
+        }
+        rect(26, 19, 12, 5, p.out);
+        rect(29, 20, 6, 3, p.eye);
+        rect(31, 20, 2, 3, p.accent);
+        rect(28, 30, 8, 12, p.light);
+        rect(30, 32, 4, 8, p.accent);
+      }
+    }
+
+
+    function updateUI() {
+      const pPct = Math.max(0, Math.min(100, (state.playerHP / state.playerMaxHP) * 100));
+      const pBar = document.getElementById('player-hp-bar');
+      pBar.style.width = pPct + '%';
+      pBar.classList.toggle('low', pPct <= 25);
+      document.getElementById('player-hp-text').textContent = `HP: ${Math.ceil(state.playerHP)} / ${state.playerMaxHP}`;
+      document.getElementById('player-buff-text').textContent = `バフ: ${Math.round(state.playerBuff * 100)}%`;
+
+      const ePct = Math.max(0, Math.min(100, (state.enemyHP / state.enemyMaxHP) * 100));
+      const eBar = document.getElementById('enemy-hp-bar');
+      eBar.style.width = ePct + '%';
+      eBar.classList.toggle('low', ePct <= 25);
+
+      if (state.mode === 'challenge') {
+        document.getElementById('enemy-hp-text').textContent = `HP: 99999 / 99999 (無敵)`;
+        document.getElementById('enemy-buff-text').textContent = `敵こうげき: ${state.sandbagAtk}`;
+        document.getElementById('stage-label').textContent = `TURN ${state.turnCount} / 5 (総ダメ: ${state.score}pt)`;
+      } else {
+        document.getElementById('enemy-hp-text').textContent = `HP: ${Math.ceil(state.enemyHP)} / ${state.enemyMaxHP}`;
+        document.getElementById('enemy-buff-text').textContent = `バフ: ${Math.round(state.enemyBuff * 100)}%`;
+        document.getElementById('stage-label').textContent =
+          state.mode === 'multi'
+            ? (state.isPlayerTurn ? 'ONLINE VS（あなたの番）' : 'ONLINE VS（相手思考中）')
+            : `STAGE ${state.stage} (${state.score}pt)`;
+      }
+
+      const castBtn = document.getElementById('cast-btn');
+      const redrawBtn = document.getElementById('redraw-btn');
+      if (castBtn) castBtn.disabled = !state.isPlayerTurn || state.selectedIndices.length === 0;
+      if (redrawBtn) redrawBtn.disabled = !state.isPlayerTurn;
+
+      renderHand();
+      updateSelectionPreview();
+    }
+
+    function renderHand() {
+      const box = document.getElementById('hand-container');
+      box.innerHTML = '';
+      state.hand.forEach((card, i) => {
+        const selOrder = state.selectedIndices.indexOf(i);
+        const el = document.createElement('div');
+        el.className = 'kanji-card' + (selOrder >= 0 ? ' selected' : '');
+        el.onclick = () => {
+          if (!state.isPlayerTurn) return;
+          const idx = state.selectedIndices.indexOf(i);
+          if (idx >= 0) state.selectedIndices.splice(idx, 1);
+          else if (state.selectedIndices.length < 4) state.selectedIndices.push(i);
+          const castBtn = document.getElementById('cast-btn');
+          if (castBtn) castBtn.disabled = !state.isPlayerTurn || state.selectedIndices.length === 0;
+          renderHand();
+          updateSelectionPreview();
+        };
+        let desc = card.desc;
+        if (card.type === 'attack') desc = `${Math.round(card.val * state.playerBuff)}ダメ` + (card.desc.includes('(') ? ' ' + card.desc.slice(card.desc.indexOf('(')) : '');
+        if (card.type === 'buff') desc = `バフ+${Math.round(card.val * 100)}%`;
+
+        const orderTag = selOrder >= 0 ? `<span class="order-badge">${selOrder + 1}</span>` : '';
+        el.innerHTML = `${orderTag}<span class="elem-badge">${card.elem}</span><div class="kanji-char">${card.char}</div><div class="kanji-desc">${desc}</div>`;
+        box.appendChild(el);
+      });
+    }
+
+    function updateSelectionPreview() {
+      const titleEl = document.getElementById('spell-title-preview');
+      const detailEl = document.getElementById('spell-bonus-preview');
+
+      if (state.selectedIndices.length === 0) {
+        titleEl.textContent = '🔮 漢字を順番に選択（最大4枚）すると呪文を自動解析します';
+        detailEl.textContent = '同じ属性を揃えるとダメージバフ発動！';
+        return;
+      }
+
+      const cards = state.selectedIndices.map(i => state.hand[i]);
+      const chars = cards.map(c => c.char);
+
+      const hit = SPECIAL_COMBOS.find(c => c.chars.length === chars.length && c.chars.every(ch => chars.includes(ch)));
+      if (hit) {
+        titleEl.textContent = `✨ 特殊コンボ候補【${hit.name}】`;
+        detailEl.textContent = hit.preview;
+        return;
+      }
+
+      const analysis = evaluateSpellByLocalAI(cards);
+      titleEl.textContent = `${analysis.title}（威力倍率: ${analysis.multiplier.toFixed(2)}倍）`;
+      detailEl.textContent = `解析結果: ${analysis.reasons}`;
+    }
+
+    // ドラクエ風タイプライターメッセージ表示
+    let dqTypingTimer = null;
+    let dqCurrentLineEl = null;
+    let dqCurrentFullText = '';
+
+    function logMessage(msg) {
+      const log = document.getElementById('battle-log');
+      if (dqTypingTimer) {
+        clearInterval(dqTypingTimer);
+        dqTypingTimer = null;
+        if (dqCurrentLineEl) dqCurrentLineEl.textContent = dqCurrentFullText;
+      }
+
+      log.querySelectorAll('.dq-msg-line').forEach(el => el.classList.remove('latest'));
+
+      const div = document.createElement('div');
+      div.className = 'dq-msg-line latest';
+      const formatted = msg.startsWith('＊') ? msg : `＊ ${msg}`;
+      dqCurrentLineEl = div;
+      dqCurrentFullText = formatted;
+      log.prepend(div);
+
+      let idx = 0;
+      dqTypingTimer = setInterval(() => {
+        div.textContent += formatted.charAt(idx);
+        idx++;
+        if (idx >= formatted.length) {
+          clearInterval(dqTypingTimer);
+          dqTypingTimer = null;
+        }
+      }, 22);
+    }
+
+    document.getElementById('battle-log').addEventListener('click', () => {
+      if (dqTypingTimer && dqCurrentLineEl) {
+        clearInterval(dqTypingTimer);
+        dqTypingTimer = null;
+        dqCurrentLineEl.textContent = dqCurrentFullText;
+      }
+    });
+
+    function closeCutin() {
+      document.getElementById('cutin-overlay').classList.remove('active');
+    }
+
+
+    function executeTurn() {
+      if (!state.isPlayerTurn || state.selectedIndices.length === 0) return;
+      const cards = state.selectedIndices.map(i => state.hand[i]);
+      const chars = cards.map(c => c.char);
+      const prevEnemyHP = state.enemyHP;
+      let comboDone = false;
+      let actionSummaryLog = '';
+
+      if (chars.length === 4 && ['野','獣','先','輩'].every(c => chars.includes(c))) {
+        if (Math.random() < COMBO_PROBABILITY) {
+          comboDone = true;
+          playElementEffect('獣');
+          state.enemyHP = Math.max(0, state.enemyHP - 600);
+          state.score += 600;
+          actionSummaryLog = '【3%せいりつ】「野獣先輩」が そろった！ 600の ダメージ！';
+          logMessage(actionSummaryLog);
+        } else {
+          logMessage('「野獣先輩」 3%ちゅうせん ハズレ… つうじょう えいしょうへ いこう！');
+        }
+      } else if (chars.length === 2 && ['大','坪'].every(c => chars.includes(c))) {
+        if (Math.random() < COMBO_PROBABILITY) {
+          comboDone = true;
+          playElementEffect('覇');
+          state.enemyHP = Math.max(0, state.enemyHP - 150);
+          state.playerBuff = applyBuffCap(state.playerBuff + 1.5);
+          state.score += 300;
+          actionSummaryLog = '【3%せいりつ】「大坪」が そろった！ 150ダメージ＆じこバフ +150%！';
+          logMessage(actionSummaryLog);
+        } else {
+          logMessage('「大坪」 3%ちゅうせん ハズレ… つうじょう えいしょうへ いこう！');
+        }
+      } else if (chars.length === 2 && ['松','田'].every(c => chars.includes(c))) {
+        if (Math.random() < COMBO_PROBABILITY) {
+          comboDone = true;
+          triggerDamageReaction();
+          document.getElementById('cutin-image').style.display = 'block';
+          document.getElementById('cutin-overlay').classList.add('active');
+          state.playerHP = 1;
+          actionSummaryLog = '【3%せいりつ】「松田」が そろった！ じぶんの HPが 1に なった！';
+          logMessage(actionSummaryLog);
+        } else {
+          logMessage('「松田」 3%ちゅうせんを かいひ！ つうじょう えいしょうへ いこう！');
+        }
+      }
+
+      if (!comboDone) {
+        const analysis = evaluateSpellByLocalAI(cards);
+        const mult = analysis.multiplier;
+
+        playElementEffect(analysis.dominantElem);
+
+        let totalDmg = 0;
+        let totalHeal = 0;
+        let totalBuff = analysis.extraSelfBuff || 0;
+
+        cards.forEach(c => {
+          if (c.type === 'hara') {
+            totalDmg += Math.round(c.val * state.playerBuff * mult);
+            totalHeal += Math.round(c.val * mult);
+          } else if (c.type === 'attack') {
+            totalDmg += Math.round(c.val * state.playerBuff * mult);
+          } else if (c.type === 'heal') {
+            totalHeal += Math.round(c.val * mult);
+          } else if (c.type === 'buff') {
+            totalBuff += c.val * mult;
+          }
+        });
+
+        if (totalDmg > 0) {
+          state.enemyHP = Math.max(0, state.enemyHP - totalDmg);
+          state.score += totalDmg;
+        }
+        if (totalHeal > 0) {
+          state.playerHP = Math.min(state.playerMaxHP, state.playerHP + totalHeal);
+        }
+        if (totalBuff > 0) {
+          state.playerBuff = applyBuffCap(state.playerBuff + totalBuff);
+        }
+
+        const effectSummary = [];
+        if (totalDmg > 0) effectSummary.push(`${totalDmg}の ダメージ`);
+        if (totalHeal > 0) effectSummary.push(`HPが ${totalHeal} かいふく`);
+        if (totalBuff > 0) effectSummary.push(`バフが ${Math.round(totalBuff * 100)}% あがった`);
+
+        actionSummaryLog = `${analysis.title}（${mult.toFixed(2)}ばい）！ ${effectSummary.join('！ ')}！`;
+        logMessage(actionSummaryLog);
+      }
+
+      chars.forEach(ch => {
+        if (!state.recentChars.includes(ch)) state.recentChars.push(ch);
+      });
+      while (state.recentChars.length > 15) state.recentChars.shift();
+
+      const currentHandChars = state.hand.map(c => c.char);
+      state.selectedIndices.forEach(idx => {
+        const newCard = drawUniqueCard(currentHandChars);
+        state.hand[idx] = newCard;
+        currentHandChars[idx] = newCard.char;
+      });
+      state.selectedIndices = [];
+
+
+      if (state.mode === 'multi' && state.conn && state.conn.open) {
+        const dealtDamage = Math.max(0, prevEnemyHP - state.enemyHP);
+        state.conn.send({
+          type: 'TURN_END',
+          damage: dealtDamage,
+          senderHp: state.playerHP,
+          senderBuff: state.playerBuff,
+          logText: actionSummaryLog
+        });
+      }
+
+      // チャレンジモード（無敵サンドバック・5ターン制）の進行判定
+      if (state.mode === 'challenge') {
+        state.enemyHP = 99999; // 無敵なのでHPを常に99999へ戻す
+        state.lastChallengeScore = state.score;
+        state.lastChallengeStage = state.turnCount;
+
+        if (state.turnCount >= 5) {
+          state.isPlayerTurn = false;
+          updateUI();
+          logMessage(`5ターン しゅうりょう！ ごうけい ダメージスコアは ${state.score}pt だ！`);
+          setTimeout(() => openRankingModal(), 900);
+          return;
+        }
+      }
+
+      if (state.mode !== 'challenge' && state.enemyHP <= 0) {
+        if (state.mode === 'multi') {
+          state.isPlayerTurn = false;
+          updateUI();
+          logMessage('たいせんあいてを たおした！ あなたの しょうり！');
+          return;
+        }
+        state.stage++;
+        state.score += state.stage * 200;
+        state.enemyMaxHP = 400 + (state.stage - 1) * 140;
+        state.enemyHP = state.enemyMaxHP;
+        state.enemyBuff = applyBuffCap(1.0 + (state.stage - 1) * 0.1);
+        state.playerHP = Math.min(state.playerMaxHP, state.playerHP + 120);
+        drawEnemy64x64(state.stage);
+        logMessage(`STAGE ${state.stage} へ すすんだ！ HPが 120 かいふくした！`);
+        updateUI();
+        return;
+      }
+
+      if (state.playerHP <= 0) {
+        state.isPlayerTurn = false;
+        updateUI();
+        logMessage(`ぜんめつした… スコア: ${state.score}pt`);
+        if (state.mode === 'challenge') openRankingModal();
+        return;
+      }
+
+      state.isPlayerTurn = false;
+      updateUI();
+
+      if (state.mode === 'multi') {
+        logMessage('あいての こうどうを まっています…');
+      } else if (state.mode === 'challenge') {
+        setTimeout(() => {
+          const dmg = state.sandbagAtk;
+          state.playerHP = Math.max(0, state.playerHP - dmg);
+          if (dmg > 0) triggerDamageReaction();
+          state.sandbagAtk += 50;
+          logMessage(`サンドバックの こうげき！ ${dmg}の ダメージ！ さらに こうげきりょくが 50 あがった！`);
+          if (state.playerHP <= 0) {
+            state.isPlayerTurn = false;
+            updateUI();
+            logMessage(`ちからつきた… きろく: ${state.score}pt`);
+            openRankingModal();
+          } else {
+            state.turnCount++;
+            state.isPlayerTurn = true;
+            updateUI();
+          }
+        }, 650);
+      } else {
+        setTimeout(() => {
+          const dmg = Math.round((45 + (state.stage - 1) * 12) * state.enemyBuff);
+          state.playerHP = Math.max(0, state.playerHP - dmg);
+          if (dmg > 0) triggerDamageReaction();
+          logMessage(`てきの こうげき！ ${dmg}の ダメージを うけた！`);
+          if (state.playerHP <= 0) {
+            state.isPlayerTurn = false;
+            updateUI();
+            logMessage(`ゲームオーバー！ スコア: ${state.score}pt`);
+          } else {
+            state.isPlayerTurn = true;
+            updateUI();
+          }
+        }, 600);
+      }
+    }
+
+
+
+    function dealInitialHand() {
+      const shuffled = shuffleArray(KANJI_DATA);
+      state.hand = shuffled.slice(0, HAND_SIZE).map(card => ({ ...card }));
+      state.recentChars = state.hand.map(c => c.char).slice(0, 15);
+      state.selectedIndices = [];
+    }
+
+    function redrawHand() {
+      if (!state.isPlayerTurn) return;
+      const oldChars = state.hand.map(c => c.char);
+      const notInOld = shuffleArray(KANJI_DATA.filter(k => !oldChars.includes(k.char)));
+      const inOld = shuffleArray(KANJI_DATA.filter(k => oldChars.includes(k.char)));
+      const nextPool = [...notInOld, ...inOld];
+
+      state.hand = shuffleArray(nextPool.slice(0, HAND_SIZE)).map(card => ({ ...card }));
+      state.recentChars = oldChars.slice(0, 15);
+      state.selectedIndices = [];
+
+      if (state.mode === 'multi') {
+        state.isPlayerTurn = false;
+        logMessage('てふだを いれかえた！（マルチたいせんルール：ターンしょうひ）');
+        updateUI();
+        if (state.conn && state.conn.open) {
+          state.conn.send({
+            type: 'TURN_END',
+            damage: 0,
+            senderHp: state.playerHP,
+            senderBuff: state.playerBuff,
+            logText: 'てふだを いれかえて ターンを しゅうりょうした'
+          });
+        }
+        logMessage('あいての こうどうを まっています…');
+        return;
+      }
+
+      logMessage('てふだを いれかえた！');
+      updateUI();
+    }
+
+    function initMultiplayer() {
+      const msg = document.getElementById('peer-status-msg');
+      if (location.protocol === 'data:' || location.protocol === 'file:') {
+        msg.style.color = '#fbbf24';
+        msg.textContent = '⚠️ ローカルファイル直開きのため通信が制限されています。GitHub Pages等のURL(https://...)から開くとマルチ対戦が有効になります。';
+        return;
+      }
+      if (typeof Peer === 'undefined') {
+        msg.textContent = '通信ライブラリを再読み込み中...';
+        const s = document.createElement('script');
+        const cdnParts = ['https', '://', 'unpkg', '.', 'com', '/peerjs@1.5.4/dist/peerjs.min.js'];
+        s.src = cdnParts.join('');
+        s.onload = initMultiplayer;
+        s.onerror = () => {
+          msg.style.color = '#f87171';
+          msg.textContent = '通信ライブラリの読み込みに失敗しました。通信環境を確認してください。';
+        };
+        document.head.appendChild(s);
+        return;
+      }
+    }
+
+    // 【へやをつくる人】6桁パスワードを生成して待機
+    function createRoomWithCode() {
+      const msg = document.getElementById('peer-status-msg');
+      const codeDisplay = document.getElementById('room-code-display');
+      const createBtn = document.getElementById('create-room-btn');
+      if (typeof Peer === 'undefined') return;
+
+      if (state.peer && !state.peer.destroyed) state.peer.destroy();
+      createBtn.disabled = true;
+
+      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      const stunParts = ['stun', ':', 'stun', '.', 'l', '.', 'google', '.', 'com', ':19302'];
+
+      msg.style.color = '#38bdf8';
+      msg.textContent = '🔄 へやを つくっています...';
+
+      state.peer = new Peer(ROOM_PREFIX + code, { config: { iceServers: [{ urls: stunParts.join('') }] } });
+
+      state.peer.on('open', () => {
+        codeDisplay.textContent = code;
+        msg.style.color = '#4ade80';
+        msg.textContent = `✅ あいことば「${code}」で たいきちゅう！ あいてに この6けたを おしえてください。`;
+        createBtn.disabled = false;
+      });
+
+      state.peer.on('connection', conn => {
+        if (state.conn && state.conn.open) {
+          conn.close();
+          return;
+        }
+        setupConn(conn, true);
+      });
+
+      state.peer.on('error', err => {
+        createBtn.disabled = false;
+        if (err.type === 'unavailable-id') {
+          createRoomWithCode();
+        } else {
+          msg.style.color = '#f87171';
+          msg.textContent = 'つうしんエラー: ' + err.type;
+        }
+      });
+    }
+
+    // 【へやにはいる人】6桁パスワードを入力して接続
+    function connectToPeer() {
+      const code = document.getElementById('target-peer-id').value.trim();
+      const msg = document.getElementById('peer-status-msg');
+      if (!/^\d{6}$/.test(code)) {
+        msg.style.color = '#f87171';
+        msg.textContent = '⚠️ 6けたの はんかくすうじを にゅうりょく してください！';
+        return;
+      }
+      if (state.isConnecting || typeof Peer === 'undefined') return;
+
+      state.isConnecting = true;
+      const btn = document.getElementById('connect-peer-btn');
+      if (btn) btn.disabled = true;
+      msg.style.color = '#38bdf8';
+      msg.textContent = `🔄 あいことば「${code}」の へやを さがしています...`;
+
+      if (state.peer && !state.peer.destroyed) state.peer.destroy();
+      const stunParts = ['stun', ':', 'stun', '.', 'l', '.', 'google', '.', 'com', ':19302'];
+      state.peer = new Peer({ config: { iceServers: [{ urls: stunParts.join('') }] } });
+
+      state.peer.on('open', () => {
+        const conn = state.peer.connect(ROOM_PREFIX + code, { reliable: true });
+        setupConn(conn, false);
+      });
+
+      state.peer.on('error', err => {
+        state.isConnecting = false;
+        if (btn) btn.disabled = false;
+        msg.style.color = '#f87171';
+        msg.textContent = err.type === 'peer-unavailable'
+          ? `⚠️ あいことば「${code}」の へやが みつかりません。ばんごうを かくにん してください。`
+          : 'つうしんエラー: ' + err.type;
+      });
+    }
+
+
+
+    function setupConn(conn, isHost) {
+      if (state.conn && state.conn.open) {
+        state.conn.close();
+      }
+      state.conn = conn;
+      conn.on('open', () => {
+        state.isConnecting = false;
+        const btn = document.getElementById('connect-peer-btn');
+        if (btn) btn.disabled = false;
+        closeModal('multi-modal');
+        startGame('multi');
+        state.playerHP = 3500;
+        state.playerMaxHP = 3500;
+        state.enemyHP = 3500;
+        state.enemyMaxHP = 3500;
+        state.isPlayerTurn = isHost;
+        document.getElementById('enemy-name-label').textContent = 'オンラインたいせんあいて';
+        updateUI();
+        logMessage(isHost ? 'たいせん かいし（HP3500/バフ上限160%）！ あなたの せんこうです！' : 'たいせん かいし（HP3500/バフ上限160%）！ あいての せんこうです！');
+      });
+
+      conn.on('data', d => {
+        if (!d || typeof d !== 'object') return;
+        if (d.type === 'TURN_END') {
+          const dmg = Math.max(0, Number(d.damage) || 0);
+          state.playerHP = Math.max(0, state.playerHP - dmg);
+          state.enemyHP = Math.max(0, Number(d.senderHp) || 0);
+          state.enemyBuff = applyBuffCap(Number(d.senderBuff) || 1.0);
+
+          if (d.logText) logMessage(`あいて: ${d.logText}`);
+          if (dmg > 0) {
+            triggerDamageReaction();
+            logMessage(`${dmg}の ダメージを うけた！`);
+          }
+
+          if (state.playerHP <= 0) {
+            state.isPlayerTurn = false;
+            updateUI();
+            logMessage('たいせんあいてに やぶれた…');
+          } else {
+            state.isPlayerTurn = true;
+            updateUI();
+            logMessage('あなたの ターンです！');
+          }
+        }
+      });
+
+      conn.on('close', () => {
+        state.isConnecting = false;
+        const btn = document.getElementById('connect-peer-btn');
+        if (btn) btn.disabled = false;
+        logMessage('たいせんあいてとの つうしんが せつだんされました。');
+        state.isPlayerTurn = false;
+        updateUI();
+      });
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.add('active');
+      if (id === 'multi-modal') initMultiplayer();
+    }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+    function openRankingModal() {
+      const status = document.getElementById('ranking-status');
+      if (status) status.textContent = '';
+      openModal('ranking-modal');
+      fetchOnlineRanking();
+    }
+
+    function filterBestRecordsByPlayer(records) {
+      const bestMap = new Map();
+      records.forEach(r => {
+        if (!r || isNaN(Number(r.score))) return;
+        const numScore = Number(r.score);
+        const cleanName = sanitizeText(r.name || '名無しの剣士').trim();
+        const key = cleanName.toLowerCase();
+        const existing = bestMap.get(key);
+        if (!existing || numScore > existing.score) {
+          bestMap.set(key, {
+            name: cleanName,
+            stage: Number(r.stage) || 1,
+            score: numScore,
+            timestamp: Number(r.timestamp) || 0
+          });
+        }
+      });
+      return Array.from(bestMap.values()).sort((a, b) => b.score - a.score);
+    }
+
+
+
+    async function fetchOnlineRanking() {
+      const tbody = document.getElementById('ranking-tbody');
+      const status = document.getElementById('ranking-status');
+      let list = [];
+      let isOnline = false;
+
+      try {
+        const res = await fetch(ONLINE_RANKING_ENDPOINT);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data === 'object') {
+            list = Object.values(data);
+          }
+          isOnline = true;
+        }
+      } catch (e) {}
+
+      const source = isOnline ? list : JSON.parse(localStorage.getItem('kanji_ranks') || '[]');
+      const bestSorted = filterBestRecordsByPlayer(source);
+
+      if (status && !status.textContent) {
+        status.textContent = isOnline
+          ? `🌐 オンライン同期中（全 ${bestSorted.length} 名の自己ベスト）`
+          : `📱 オフライン表示中（端末内の自己ベスト）`;
+      }
+
+      if (!bestSorted.length) {
+        tbody.innerHTML = '<tr><td colspan="4">まだ記録がありません</td></tr>';
+        return;
+      }
+
+      let currentRank = 1;
+      tbody.innerHTML = bestSorted.map((r, i) => {
+        if (i > 0 && r.score < bestSorted[i - 1].score) {
+          currentRank = i + 1;
+        }
+        return `<tr><td>${currentRank}位</td><td>${r.name}</td><td>${r.stage}ターン</td><td>${r.score}pt</td></tr>`;
+      }).join('');
+    }
+
+    async function submitOnlineScore() {
+      const status = document.getElementById('ranking-status');
+      const submitBtn = document.getElementById('submit-rank-btn');
+      const targetScore = state.mode === 'challenge' ? state.score : state.lastChallengeScore;
+      const targetStage = state.mode === 'challenge' ? state.turnCount : state.lastChallengeStage;
+
+      if (targetScore <= 0) {
+        status.textContent = '⚠️ チャレンジモードでスコアを獲得してから送信してください';
+        return;
+      }
+
+      const name = sanitizeText(document.getElementById('player-rank-name').value.trim() || '名無しの剣士');
+      const entry = { name, stage: targetStage, score: targetScore, timestamp: Date.now() };
+
+      if (submitBtn) submitBtn.disabled = true;
+      status.textContent = '⏳ オンラインランキングに照会・送信中...';
+
+      try {
+        const getRes = await fetch(ONLINE_RANKING_ENDPOINT);
+        let existingData = {};
+        if (getRes.ok) {
+          existingData = (await getRes.json()) || {};
+        }
+
+        const key = name.toLowerCase();
+        let currentBest = -1;
+        Object.values(existingData).forEach(r => {
+          if (r && !isNaN(Number(r.score)) && sanitizeText(r.name || '').trim().toLowerCase() === key) {
+            const sc = Number(r.score);
+            if (sc > currentBest) currentBest = sc;
+          }
+        });
+
+        if (currentBest >= targetScore) {
+          status.textContent = `ℹ️ 「${name}」の自己ベスト（${currentBest}pt）には届きませんでした（記録は更新されません）`;
+          await fetchOnlineRanking();
+          return;
+        }
+
+        const postRes = await fetch(ONLINE_RANKING_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(entry)
+        });
+        if (!postRes.ok) throw new Error('HTTP ' + postRes.status);
+
+        status.textContent = currentBest > 0
+          ? `🎉 自己ベスト更新！（${currentBest}pt → ${targetScore}pt）`
+          : '✅ オンラインランキングに登録しました！';
+      } catch (e) {
+        const local = JSON.parse(localStorage.getItem('kanji_ranks') || '[]');
+        local.push(entry);
+        localStorage.setItem('kanji_ranks', JSON.stringify(filterBestRecordsByPlayer(local)));
+        status.textContent = '⚠️ 通信エラーのため端末内に自己ベストを保存しました';
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+      await fetchOnlineRanking();
+    }
+  </script>
+</body>
+</html>
